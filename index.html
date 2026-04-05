@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>🌹 Intimate Journal</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: #0e0618; min-height: 100%; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef } = React;
+
+
+// ─── Constants ──────────────────────────────────────────────────────────────────
+const DEFAULT_POSITIONS = [
+  { id:"missionary", label:"Missionary", emoji:"💑" },
+  { id:"doggy",      label:"Doggy Style", emoji:"🐕" },
+  { id:"cowgirl",    label:"Cowgirl", emoji:"🤠" },
+  { id:"reverse_cowgirl", label:"Reverse Cowgirl", emoji:"🔄" },
+  { id:"spooning",   label:"Spooning", emoji:"🥄" },
+  { id:"standing",   label:"Standing", emoji:"🧍" },
+  { id:"69",         label:"69", emoji:"☯️" },
+  { id:"lotus",      label:"Lotus", emoji:"🪷" },
+  { id:"praying_mantis", label:"Praying Mantis", emoji:"🙏" },
+  { id:"chair",      label:"Chair", emoji:"🪑" },
+  { id:"edge",       label:"Edge of Bed", emoji:"🛏️" },
+  { id:"anal",       label:"Anal", emoji:"🍑" },
+  { id:"other",      label:"Other", emoji:"✨" },
+];
+const DEFAULT_EXTRAS = [
+  { id:"fingering", label:"Fingering", emoji:"👆" },
+  { id:"handjob",   label:"Hand Job",  emoji:"🤲" },
+  { id:"blowjob",   label:"Blow Job",  emoji:"💋" },
+];
+const SHE_ORGASM_TYPES = [
+  { id:"vaginal",   label:"Vaginal",   emoji:"🌸" },
+  { id:"clitoral",  label:"Clitoral",  emoji:"⚡" },
+  { id:"squirting", label:"Squirting", emoji:"💦" },
+];
+const MONTHS   = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const WEEKDAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const STORAGE_KEY  = "ij_sessions_v4";
+const SETTINGS_KEY = "ij_settings_v4";
+const FUN_DAYS = {
+  "2-14":"Valentine's Day","10-31":"Halloween","8-26":"International Dog Day",
+  "4-1":"April Fools' Day","12-25":"Christmas","11-11":"Singles Day",
+  "9-19":"Talk Like a Pirate Day","3-14":"Pi Day","5-4":"Star Wars Day",
+  "7-17":"World Emoji Day","8-8":"International Cat Day","1-1":"New Year's Day",
+  "3-8":"International Women's Day","11-19":"International Men's Day",
+};
+function getFunDay(d){ const dt=new Date(d); return FUN_DAYS[`${dt.getMonth()+1}-${dt.getDate()}`]||null; }
+
+// ─── Design tokens (single source of truth) ──────────────────────────────────
+const C = {
+  bg:          "#0e0618",
+  bgCard:      "rgba(255,255,255,0.055)",
+  bgCardHov:   "rgba(255,255,255,0.08)",
+  border:      "rgba(199,125,255,0.18)",
+  borderLight: "rgba(255,182,193,0.12)",
+  accent:      "#c77dff",
+  accentAlt:   "#e040fb",
+  him:         "#90caf9",
+  her:         "#f48fb1",
+  text:        "#f0e6ff",
+  textMid:     "rgba(240,230,255,0.62)",
+  textLow:     "rgba(240,230,255,0.38)",
+  inputBg:     "rgba(255,255,255,0.07)",
+  inputBorder: "rgba(199,125,255,0.22)",
+  panelBg:     "#160a28",
+  celebBg:     "rgba(6,1,15,0.97)",
+  // safe rgba tints for badges
+  accentTint:  "rgba(199,125,255,0.18)",
+  himTint:     "rgba(144,202,249,0.16)",
+  herTint:     "rgba(244,143,177,0.16)",
+  squirtTint:  "rgba(100,180,255,0.16)",
+};
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+const pl = (id,list) => list.find(x=>x.id===id)?.label || id;
+const pe = (id,list) => list.find(x=>x.id===id)?.emoji || "✨";
+const al = (id,pos,ext) => pl(id,pos)!==id ? pl(id,pos) : pl(id,ext);
+const ae = (id,pos,ext) => pe(id,pos)!==id ? pe(id,pos) : pe(id,ext);
+
+function sessionScore(s){
+  let n=(s.timesHadSex||1)*10;
+  if(s.heOrgasm)  n+=(s.heOrgasmCount||1)*8;
+  if(s.sheOrgasm) n+=(s.sheOrgasmCount||1)*12+(s.sheOrgasmTypes?.squirting||0)*6;
+  n+=(s.positions||[]).length*3+(s.extras||[]).length*4;
+  return n;
+}
+function scoreLabel(n){
+  if(n>=60) return{t:"🏆 LEGENDARY",c:"#ffd700"};
+  if(n>=45) return{t:"🔥 Elite",c:"#ff9048"};
+  if(n>=30) return{t:"💜 Solid",c:"#c77dff"};
+  if(n>=20) return{t:"✨ Nice",c:"#90caf9"};
+  return{t:"🌙 Cozy",c:"#f48fb1"};
+}
+function distribute(ids, total){
+  if(!ids.length) return {};
+  const base=Math.floor(total/ids.length), rem=total%ids.length, r={};
+  ids.forEach((id,i)=>{ r[id]=base+(i<rem?1:0); });
+  return r;
+}
+function defaultForm(){
+  return{
+    date:new Date().toISOString().slice(0,10),
+    timesHadSex:1,
+    heOrgasm:false, heOrgasmCount:1,
+    sheOrgasm:false, sheOrgasmCount:1,
+    sheOrgasmTypes:{vaginal:0,clitoral:0,squirting:0},
+    positions:[], extras:[],
+    heOrgasmPositions:[], sheOrgasmPositions:[],
+    heOrgasmDist:{}, sheOrgasmDist:{},
+    note:"",
+  };
+}
+function defaultSettings(){
+  return{ himName:"Him", herName:"Her", positions:DEFAULT_POSITIONS, extras:DEFAULT_EXTRAS };
+}
+
+// ─── Sync via Firebase Realtime Database ─────────────────────────────────────
+// Free Firebase project - CORS friendly, reliable, no API key needed in code
+// Uses public read/write rules scoped to room code path only
+
+
+async function syncPush(code, sessions){
+  if(!code) return false;
+  try{
+    const safecode = code.replace(/[^a-zA-Z0-9]/g,"_");
+    const r = await fetch(`${FB_URL}/rooms/${safecode}.json`, {
+      method: "PUT",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({sessions, updatedAt: Date.now()})
+    });
+    return r.ok;
+  }catch(e){ console.error("Push error:",e); return false; }
+}
+
+async function syncPull(code){
+  if(!code) return null;
+  try{
+    const safecode = code.replace(/[^a-zA-Z0-9]/g,"_");
+    const r = await fetch(`${FB_URL}/rooms/${safecode}.json`);
+    if(r.ok){
+      const d = await r.json();
+      return d?.sessions || null;
+    }
+  }catch(e){ console.error("Pull error:",e); }
+  return null;
+}
+
+// ─── Celebration ─────────────────────────────────────────────────────────────
+function makeCeleb(session, prev, him, her){
+  const d=new Date(session.date);
+  const wd=WEEKDAYS[d.getDay()], mn=MONTHS[d.getMonth()], day=d.getDate();
+  const fd=getFunDay(session.date);
+  const heO=session.heOrgasm?(session.heOrgasmCount||1):0;
+  const sheO=session.sheOrgasm?(session.sheOrgasmCount||1):0;
+  const tot=heO+sheO, times=session.timesHadSex||1;
+  const pos=session.positions||[], ext=session.extras||[];
+  const squirt=session.sheOrgasmTypes?.squirting||0;
+  const prevDaySame=prev.filter(s=>new Date(s.date).getDay()===d.getDay());
+  const maxDayO=prevDaySame.length?Math.max(...prevDaySame.map(s=>(s.heOrgasm?(s.heOrgasmCount||1):0)+(s.sheOrgasm?(s.sheOrgasmCount||1):0))):0;
+  const lmDt=new Date(d.getFullYear(),d.getMonth()-1,d.getDate()).toISOString().slice(0,10);
+  const lmSame=prev.filter(s=>s.date?.slice(0,10)===lmDt);
+  const lmO=lmSame.reduce((a,s)=>a+(s.heOrgasm?(s.heOrgasmCount||1):0)+(s.sheOrgasm?(s.sheOrgasmCount||1):0),0);
+  const lmSex=lmSame.reduce((a,s)=>a+(s.timesHadSex||1),0);
+  const atMaxO=prev.length?Math.max(...prev.map(s=>(s.heOrgasm?(s.heOrgasmCount||1):0)+(s.sheOrgasm?(s.sheOrgasmCount||1):0))):0;
+  const atMaxSex=prev.length?Math.max(...prev.map(s=>s.timesHadSex||1)):0;
+
+  const msgs=[];
+  if(squirt>=3) msgs.push({e:"💦💦💦",t:`${squirt} squirting orgasms?!\nSomeone call a PLUMBER.\nYeahhhh you crazy guys. 🌊`});
+  else if(squirt===2) msgs.push({e:"💦💦",t:`Twice. ${her} squirted TWICE.\nThe mattress has seen things.\nLegend behavior.`});
+  else if(squirt===1) msgs.push({e:"💦😱",t:`Squirting? YEAH.\nYou crazy guys.\nThe mattress is a witness.`});
+  if(fd){
+    if(fd==="International Dog Day"&&pos.includes("doggy")) msgs.push({e:"🐕🔥",t:`On International Dog Day\nyou did Doggy Style.\nThe universe is in perfect harmony.`});
+    else if(fd==="Valentine's Day") msgs.push({e:"💘💦",t:`Valentine's Day well spent.\n${tot>0?`${tot} orgasm${tot>1?"s":""}? Goals.`:"You got it on. Romantic."}`});
+    else if(fd==="Halloween") msgs.push({e:"🎃💋",t:`Trick or treat?\nYou got BOTH tonight.\nHappy Halloween, you filthy animals. 👻`});
+    else if(fd==="Christmas") msgs.push({e:"🎄🔥",t:`Santa came.\nSo did ${tot>0?"everyone else.":"the mood."}\nMerry Christmas. 🎁`});
+    else if(fd==="Talk Like a Pirate Day") msgs.push({e:"🏴‍☠️💋",t:`Arrr matey!\nYe plundered that booty\non Talk Like a Pirate Day! ⚓`});
+    else if(fd==="International Women's Day") msgs.push({e:"👑🩷",t:`International Women's Day.\n${her} deserved ${sheO>0?`${sheO} orgasm${sheO>1?"s":""}. She got them.`:"all the pleasure."}\nQueen behavior. 👸`});
+    else msgs.push({e:"📅🔥",t:`${fd}?\nYou found a much better\nway to celebrate. Iconic.`});
+  }
+  if(tot>0&&tot>atMaxO) msgs.push({e:"🏆💥",t:`NEW ALL-TIME RECORD!\n${tot} orgasm${tot>1?"s":""} in one session.\nWho ARE you people?!`});
+  if(times>atMaxSex) msgs.push({e:"🏅🔥",t:`${times} rounds?!\nNew personal best.\n${him} has been eating his protein.`});
+  if(tot>0&&tot>maxDayO&&tot<=atMaxO) msgs.push({e:"📆🎉",t:`Most orgasmic ${wd} EVER.\n${tot} finish${tot>1?"es":""} on a ${wd}.\nMake it a weekly tradition.`});
+  if(lmSame.length&&tot>lmO&&lmO>0) msgs.push({e:"📈😏",t:`Last ${mn} ${day}: ${lmO} orgasm${lmO>1?"s":""}.\nToday: ${tot}.\nThat's what GROWTH looks like.`});
+  if(lmSame.length&&times>lmSex&&lmSex>0) msgs.push({e:"🔁🔥",t:`Last month on this day: ${lmSex}×.\nToday: ${times}×.\nNew record for ${mn} ${day}.`});
+  if(wd==="Wednesday") msgs.push({e:"🐪💦",t:`Hump Day.\nLiterally.\nNailed it.`});
+  if(wd==="Friday") msgs.push({e:"🎉🔥",t:`Friday night WELL spent.\nThis is what the weekend\nwas invented for.`});
+  if(wd==="Sunday") msgs.push({e:"⛪😇",t:`Sunday. A holy day.\nYou found your own\nway to worship. Amen.`});
+  if(wd==="Monday") msgs.push({e:"😈📅",t:`A Monday session.\nMost people dread Mondays.\nYou just fixed that.`});
+  if(pos.includes("cowgirl")&&sheO>=2) msgs.push({e:"🤠💦",t:`${her} IS a rider.\nAnd she came ${sheO} times to prove it.\nYEE-HAW.`});
+  if(pos.includes("reverse_cowgirl")) msgs.push({e:"🔄🍑",t:`Reverse Cowgirl.\nBecause sometimes you want\nthe back view. Very good choice.`});
+  if(pos.includes("doggy")&&!fd) msgs.push({e:"🐕🔥",t:`Doggy Style selected.\nA classic for a reason.\nTimeless. Efficient. Delicious.`});
+  if(pos.includes("69")) msgs.push({e:"☯️🌀",t:`69.\nYin and yang.\nBut make it absolutely filthy.`});
+  if(pos.includes("anal")) msgs.push({e:"🍑🚀",t:`Back door access: GRANTED.\nNot everyone's brave enough.\nYou are. Legend status.`});
+  if(pos.length>=4) msgs.push({e:"🏋️‍♀️🔥",t:`${pos.length} positions in one session?!\nThat's not sex. That's CARDIO.\nSomeone is very flexible.`});
+  if(ext.length>=2) msgs.push({e:"🎪✨",t:`Tonight's menu had ${ext.length} appetizers\nbefore the main course.\nThey came absolutely HUNGRY.`});
+  if(sheO>=4) msgs.push({e:"💦💦💦💦",t:`${sheO} times for ${her}?!\nSOMEONE CALL AN AMBULANCE.\nShe is GONE. Deceased.`});
+  else if(sheO===3&&!squirt) msgs.push({e:"💦💦💦",t:`${sheO} for ${her}?!\nSomeone call the paramedics.\nShe is absolutely DECEASED.`});
+  if(sheO>=2&&heO===0) msgs.push({e:"🩷👑",t:`${sheO} for ${her}. 0 for ${him}.\nSelfless king behavior.\nOr he was just... warming up. 😏`});
+  if(heO>=3) msgs.push({e:"💙🚿",t:`${heO} times for ${him}?!\nHe needs a shower, a sandwich,\na trophy, and a nap.`});
+  if(sheO===0&&heO>0) msgs.push({e:"💙😅",t:`${him} finished. ${her} didn't.\nNext time put her first, king.\nYou know the assignment.`});
+  if(sheO>0&&heO===0) msgs.push({e:"🩷💪",t:`${her} finished. ${him} didn't.\nRespect the dedication.\nHe is built DIFFERENT.`});
+  if(tot===0) msgs.push({e:"😌🌙",t:`No orgasms logged.\nSometimes the journey IS the destination.\n(But also... try harder next time.)`});
+  if(times>=4) msgs.push({e:"🔥🔥🔥🔥",t:`${times} rounds?!\nYou are not a couple.\nYou are a SPORT.`});
+  else if(times===3) msgs.push({e:"🔥🔥🔥",t:`Three rounds.\nThe holy trinity of horniness.\nGods among us.`});
+  else if(times===2) msgs.push({e:"✌️🔥",t:`Twice in one day.\nConsistency is KEY.\nCoach would be proud.`});
+  const bangers=[
+    {e:"🌹🔥",t:`Session logged.\nEvidence filed.\nCase: absolutely satisfied.`},
+    {e:"💅😈",t:`Another day,\nanother entry in the\nWorld's Best Hobby Tracker.`},
+    {e:"🎬✨",t:`Cut. Print. That's a wrap.\nOscar-worthy performance.`},
+    {e:"📊💦",t:`Data logged.\nGraph going up.\nJust like last night.`},
+    {e:"🌙✨",t:`The night shift.\nThe most important shift.\nClock in.`},
+  ];
+  if(!msgs.length) return bangers[Math.floor(Math.abs(Math.sin((session.id||1)*0.777))*bangers.length)%bangers.length];
+  return msgs[Math.floor(Math.abs(Math.sin((session.id||1)*0.137))*msgs.length)%msgs.length];
+}
+
+// ─── Static CSS ──────────────────────────────────────────────────────────────
+const CSS=`
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&family=Lato:wght@300;400&display=swap');
+*{box-sizing:border-box} body{margin:0;background:#0e0618}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:rgba(199,125,255,0.28);border-radius:2px}
+
+.card{background:rgba(255,255,255,0.055);border:1px solid rgba(199,125,255,0.18);border-radius:18px;backdrop-filter:blur(12px)}
+
+.btn-p{background:linear-gradient(135deg,#c77dff,#e040fb);border:none;color:#fff;padding:11px 26px;border-radius:50px;cursor:pointer;font-family:'Lato',sans-serif;font-weight:300;font-size:14px;letter-spacing:1.5px;text-transform:uppercase;transition:all 0.25s;box-shadow:0 4px 18px rgba(199,125,255,0.28)}
+.btn-p:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(199,125,255,0.42)}
+.btn-p:disabled{opacity:0.35;transform:none;cursor:not-allowed;box-shadow:none}
+.btn-s{background:rgba(255,255,255,0.07);border:1px solid rgba(199,125,255,0.22);color:#f0e6ff;padding:9px 20px;border-radius:50px;cursor:pointer;font-family:'Lato',sans-serif;font-weight:300;font-size:13px;letter-spacing:0.8px;transition:all 0.2s}
+.btn-s:hover{background:rgba(255,255,255,0.12)}
+.btn-s:disabled{opacity:0.35;cursor:not-allowed}
+.btn-icon{background:none;border:none;cursor:pointer;padding:4px 6px;font-size:15px;color:rgba(240,230,255,0.38);transition:color 0.2s;line-height:1}
+.btn-icon:hover{color:#f0e6ff}
+.btn-del{background:none;border:none;cursor:pointer;padding:4px 6px;font-size:15px;color:rgba(255,100,100,0.4);transition:color 0.2s;line-height:1}
+.btn-del:hover{color:rgba(255,100,100,0.88)}
+
+.chip{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;border-radius:50px;border:1px solid rgba(199,125,255,0.22);cursor:pointer;font-size:13px;font-family:'Lato',sans-serif;background:rgba(255,255,255,0.07);color:rgba(240,230,255,0.62);user-select:none;transition:all 0.18s}
+.chip:hover{border-color:#c77dff;color:#f0e6ff}
+.chip.on{background:rgba(199,125,255,0.22);border-color:#c77dff;color:#fff}
+
+input[type=date],input[type=text],textarea{background:rgba(255,255,255,0.07);border:1px solid rgba(199,125,255,0.22);border-radius:12px;color:#f0e6ff;padding:10px 14px;font-size:14px;font-family:'Lato',sans-serif;outline:none;width:100%;transition:border-color 0.2s}
+input:focus,textarea:focus{border-color:#c77dff;box-shadow:0 0 0 3px rgba(199,125,255,0.1)}
+textarea{resize:none}
+
+.tog{position:relative;width:46px;height:25px;flex-shrink:0}
+.tog input{opacity:0;width:0;height:0}
+.sli{position:absolute;inset:0;background:rgba(255,255,255,0.14);border-radius:25px;cursor:pointer;transition:0.28s}
+.sli:before{content:'';position:absolute;width:19px;height:19px;left:3px;bottom:3px;background:white;border-radius:50%;transition:0.28s}
+input:checked+.sli{background:linear-gradient(135deg,#c77dff,#e040fb)}
+input:checked+.sli:before{transform:translateX(21px)}
+
+.sc{background:rgba(255,255,255,0.06);border:1px solid rgba(199,125,255,0.18);border-radius:14px;padding:16px 10px;text-align:center}
+.lbl{font-family:'Lato',sans-serif;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:rgba(240,230,255,0.38);display:block;margin-bottom:7px}
+.nav-tab{padding:10px 14px;border-radius:50px;cursor:pointer;font-family:'Lato',sans-serif;font-size:13px;letter-spacing:0.5px;transition:all 0.2s;border:1px solid transparent;background:none}
+.ctr{display:flex;align-items:center;gap:10px}
+.ctr-n{font-family:'Montserrat',sans-serif;font-weight:300;min-width:44px;text-align:center;line-height:1}
+.pill{font-family:'Lato',sans-serif;font-size:11px;padding:3px 10px;border-radius:50px;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.sect{font-family:'Montserrat',sans-serif;font-size:18px;font-weight:400;color:#f48fb1;margin:0 0 14px}
+.sub{font-family:'Lato',sans-serif;font-size:12px;color:rgba(240,230,255,0.38);margin:0 0 16px;line-height:1.55}
+.prog{height:7px;border-radius:4px;transition:all 0.28s}
+
+/* Celebration */
+.cov{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(6,1,15,0.97);backdrop-filter:blur(20px);opacity:0;transition:opacity 0.4s;pointer-events:none}
+.cov.vis{opacity:1;pointer-events:all}
+.cin{position:relative;text-align:center;padding:52px 32px 44px;animation:cpop 0.65s cubic-bezier(0.34,1.56,0.64,1) forwards;max-width:380px;width:90vw}
+@keyframes cpop{0%{transform:scale(0.45) rotate(-5deg);opacity:0}100%{transform:scale(1) rotate(0deg);opacity:1}}
+.ce{font-size:80px;display:block;margin-bottom:20px;animation:cbob 1s ease-in-out infinite alternate}
+@keyframes cbob{0%{transform:translateY(0) scale(1)}100%{transform:translateY(-12px) scale(1.08)}}
+.ct{font-family:'Montserrat',sans-serif;font-size:28px;font-weight:600;line-height:1.4;background:linear-gradient(135deg,#f48fb1,#c77dff,#90caf9);-webkit-background-clip:text;-webkit-text-fill-color:transparent;white-space:pre-line}
+.cx{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(199,125,255,0.25);background:rgba(255,255,255,0.07);color:rgba(240,230,255,0.6);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.2s;font-family:sans-serif;line-height:1}
+.cx:hover{background:rgba(255,255,255,0.14);color:#f0e6ff}
+.pt{position:fixed;pointer-events:none;font-size:24px;animation:flt linear forwards;z-index:10000}
+@keyframes flt{0%{transform:translateY(100vh) rotate(0deg);opacity:1}100%{transform:translateY(-20vh) rotate(720deg);opacity:0}}
+
+/* Calendar */
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal-dn{font-family:'Lato',sans-serif;font-size:9px;letter-spacing:1px;text-transform:uppercase;color:rgba(240,230,255,0.35);text-align:center;padding:4px 0}
+.cal-cell{aspect-ratio:1;border-radius:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid transparent;transition:all 0.15s;user-select:none}
+.cal-cell.has{background:rgba(199,125,255,0.15);border-color:rgba(199,125,255,0.38);cursor:pointer}
+.cal-cell.has:hover{background:rgba(199,125,255,0.26);border-color:#c77dff;transform:scale(1.07)}
+.cal-cell.today{border-color:rgba(244,143,177,0.55)}
+.cal-cell.sel{background:rgba(199,125,255,0.24);border-color:#f48fb1}
+.cal-num{font-family:'Montserrat',sans-serif;font-size:14px;line-height:1;color:rgba(240,230,255,0.35)}
+.cal-cell.has .cal-num{color:#f0e6ff;font-weight:600}
+.cal-cell.today .cal-num{color:#f48fb1}
+.cal-dots{display:flex;gap:2px;margin-top:2px;justify-content:center}
+.cal-dot{width:5px;height:5px;border-radius:50%}
+.cal-x{font-family:'Lato',sans-serif;font-size:9px;color:#c77dff;margin-top:1px}
+
+/* Day detail panel */
+.dpanel{position:fixed;bottom:0;left:0;right:0;z-index:8888;background:#160a28;border-top:1px solid rgba(199,125,255,0.2);border-radius:22px 22px 0 0;padding:20px 18px 48px;transform:translateY(100%);transition:transform 0.36s cubic-bezier(0.32,0.72,0,1);max-height:80vh;overflow-y:auto}
+.dpanel.open{transform:translateY(0)}
+.dov{position:fixed;inset:0;z-index:8887;background:rgba(0,0,0,0);transition:background 0.28s;pointer-events:none}
+.dov.open{background:rgba(0,0,0,0.62);pointer-events:all}
+.dhandle{width:32px;height:3px;border-radius:2px;background:rgba(199,125,255,0.22);margin:0 auto 18px}
+
+/* Settings */
+.act-item{display:flex;align-items:center;gap:10px;padding:8px 11px;background:rgba(255,255,255,0.07);border-radius:10px;margin-bottom:5px;border:1px solid rgba(199,125,255,0.15)}
+.dist-row{display:flex;justify-content:space-between;align-items:center;padding:9px 13px;background:rgba(255,255,255,0.07);border-radius:10px;margin-bottom:7px;border:1px solid rgba(199,125,255,0.15)}
+.bar-track{height:5px;background:rgba(255,255,255,0.08);border-radius:3px;margin-top:4px}
+.bar-fill{height:5px;border-radius:3px;transition:width 0.5s}
+`;
+
+// ─── Sync helpers ────────────────────────────────────────────────────────────
+function generateSyncCode(sessions){
+  try{
+    const json = JSON.stringify(sessions);
+    return btoa(unescape(encodeURIComponent(json)));
+  }catch(e){ return null; }
+}
+function parseSyncCode(code){
+  try{
+    const json = decodeURIComponent(escape(atob(code.trim())));
+    const data = JSON.parse(json);
+    return Array.isArray(data) ? data : null;
+  }catch(e){ return null; }
+}
+
+// ─── App ─────────────────────────────────────────────────────────────────────
+
+function App(){
+  const [settings, setSettings] = useState(()=>{ try{return{...defaultSettings(),...JSON.parse(localStorage.getItem(SETTINGS_KEY)||"{}")}}catch{return defaultSettings()} });
+  const [sessions, setSessions] = useState(()=>{ try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||[]}catch{return[]} });
+  const [view,  setView]  = useState("home");
+  const [form,  setForm]  = useState(defaultForm());
+  const [editId,setEditId]= useState(null);
+  const [step,  setStep]  = useState(1);
+  const [reviewMonth, setReviewMonth] = useState(()=>{ const n=new Date(); return{year:n.getFullYear(),month:n.getMonth()} });
+  const [selectedDay, setSelectedDay] = useState(null);
+  const [celeb, setCeleb] = useState(null);
+  const [celebVis, setCelebVis] = useState(false);
+  const [syncCode, setSyncCode] = useState("");
+  const [syncImport, setSyncImport] = useState("");
+  const [syncMsg, setSyncMsg] = useState("");
+  const syncTimer = useRef(null);
+
+  const POS = settings.positions||DEFAULT_POSITIONS;
+  const EXT = settings.extras||DEFAULT_EXTRAS;
+  const him = settings.himName||"Him";
+  const her = settings.herName||"Her";
+
+  useEffect(()=>{ localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings)); },[settings]);
+  useEffect(()=>{ localStorage.setItem(STORAGE_KEY,JSON.stringify(sessions)); },[sessions]);
+
+
+  function handleExport(){
+    const code = generateSyncCode(sessions);
+    if(code){ setSyncCode(code); setSyncMsg("✓ Code generated — copy and send to Viktoria!"); setTimeout(()=>setSyncMsg(""),4000); }
+  }
+  function handleImport(){
+    if(!syncImport.trim()){ setSyncMsg("Paste a sync code first."); return; }
+    const imported = parseSyncCode(syncImport);
+    if(!imported){ setSyncMsg("❌ Invalid code — make sure you copied it fully."); setTimeout(()=>setSyncMsg(""),4000); return; }
+    const lm=Object.fromEntries(sessions.map(s=>[s.id,s]));
+    const rm=Object.fromEntries(imported.map(s=>[s.id,s]));
+    setSessions(Object.values({...lm,...rm}).sort((a,b)=>new Date(a.date)-new Date(b.date)));
+    setSyncImport("");
+    setSyncMsg("✓ Data imported successfully!");
+    setTimeout(()=>setSyncMsg(""),4000);
+  }
+
+  // Form helpers
+  const sheTypesTotal=(form.sheOrgasmTypes.vaginal||0)+(form.sheOrgasmTypes.clitoral||0)+(form.sheOrgasmTypes.squirting||0);
+  const acts=[...form.positions.map(id=>({id,label:pl(id,POS),emoji:pe(id,POS)})),...form.extras.map(id=>({id,label:al(id,POS,EXT),emoji:ae(id,POS,EXT)}))];
+  const needsDist=((form.heOrgasm&&form.heOrgasmCount>1&&form.heOrgasmPositions.length>1)||(form.sheOrgasm&&form.sheOrgasmCount>1&&form.sheOrgasmPositions.length>1));
+
+  function togglePos(id){ setForm(f=>{ const has=f.positions.includes(id); const p=has?f.positions.filter(x=>x!==id):[...f.positions,id]; return{...f,positions:p,heOrgasmPositions:f.heOrgasmPositions.filter(x=>p.includes(x)||f.extras.includes(x)),sheOrgasmPositions:f.sheOrgasmPositions.filter(x=>p.includes(x)||f.extras.includes(x))}; }); }
+  function toggleExt(id){ setForm(f=>({...f,extras:f.extras.includes(id)?f.extras.filter(x=>x!==id):[...f.extras,id]})); }
+  function toggleOrgPos(who,id){ const k=who==="he"?"heOrgasmPositions":"sheOrgasmPositions"; setForm(f=>({...f,[k]:f[k].includes(id)?f[k].filter(x=>x!==id):[...f[k],id]})); }
+  function setDist(who,id,delta){ const dk=who==="he"?"heOrgasmDist":"sheOrgasmDist"; const tot=who==="he"?form.heOrgasmCount:form.sheOrgasmCount; setForm(f=>{ const d={...f[dk]}; d[id]=Math.max(0,(d[id]||0)+delta); if(Object.values(d).reduce((a,b)=>a+b,0)>tot) d[id]=Math.max(0,d[id]-1); return{...f,[dk]:d}; }); }
+  function goNext(){ const hd=distribute(form.heOrgasmPositions,form.heOrgasm?form.heOrgasmCount:0); const sd=distribute(form.sheOrgasmPositions,form.sheOrgasm?form.sheOrgasmCount:0); setForm(f=>({...f,heOrgasmDist:hd,sheOrgasmDist:sd})); setStep(needsDist?5:6); }
+
+  function handleSave(){
+    if(editId){ setSessions(ss=>ss.map(s=>s.id===editId?{...form,id:editId}:s)); setEditId(null); setForm(defaultForm()); setStep(1); setView("home"); return; }
+    const s={...form,id:Date.now()};
+    setSessions(prev=>[...prev,s]);
+    const msg=makeCeleb(s,sessions,him,her);
+    setCeleb(msg); setCelebVis(true);
+    setStep(1); setForm(defaultForm()); setView("home");
+  }
+  function startEdit(s){ setForm({...defaultForm(),...s}); setEditId(s.id); setStep(1); setView("log"); }
+  function dismissCeleb(){ setCelebVis(false); setTimeout(()=>setCeleb(null),450); }
+  function navTo(v){ if(v!=="log"){ setEditId(null); setForm(defaultForm()); setStep(1); } setView(v); }
+
+  const scoreboard=[...sessions].map(s=>({...s,score:sessionScore(s)})).sort((a,b)=>b.score-a.score).slice(0,10);
+
+  // ── Render ────────────────────────────────────────────────────────────────
+  return (
+    <div style={{minHeight:"100vh",background:C.bg,color:C.text,fontFamily:"'Lato',sans-serif"}}>
+      <style>{CSS}</style>
+
+      {/* Celebration overlay */}
+      {celeb&&<>
+        <div className={`cov ${celebVis?"vis":""}`}>
+          <div className="cin">
+            <button className="cx" onClick={dismissCeleb}>✕</button>
+            <span className="ce">{celeb.e.slice(0,2)}</span>
+            <div className="ct">{celeb.t}</div>
+          </div>
+        </div>
+        {celebVis&&["🌹","💦","🔥","✨","💋","🎉","🩷","🍑","⭐","💙","💜","🌊"].map((e,i)=>(
+          <div key={i} className="pt" style={{left:`${(i*8+4)%92}%`,animationDuration:`${2.2+i*0.3}s`,animationDelay:`${i*0.13}s`}}>{e}</div>
+        ))}
+      </>}
+
+      {/* Header */}
+      <div style={{textAlign:"center",padding:"36px 20px 14px"}}>
+        <div style={{fontSize:30,marginBottom:6}}>❤️</div>
+        <h1 style={{fontFamily:"'Montserrat',sans-serif",fontSize:30,fontWeight:300,margin:0,letterSpacing:2,background:`linear-gradient(135deg,${C.her},${C.accent})`,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>
+          {him} & {her}
+        </h1>
+        <p style={{fontSize:10,letterSpacing:3,color:C.textLow,margin:"4px 0 0",textTransform:"uppercase"}}>Intimate Journal</p>
+
+      </div>
+
+      {/* Nav tabs */}
+      <div style={{display:"flex",justifyContent:"center",gap:5,padding:"0 12px 18px",flexWrap:"wrap"}}>
+        {[["home","🏠"],["log",editId?"✏️":"➕"],["review","📊"],["score","🏆"],["settings","⚙️"]].map(([v,icon])=>(
+          <button key={v} className="nav-tab" onClick={()=>navTo(v)}
+            style={{background:view===v?"rgba(199,125,255,0.18)":"rgba(255,255,255,0.04)",
+                    borderColor:view===v?C.accent:"rgba(199,125,255,0.12)",
+                    color:view===v?C.text:C.textLow,fontSize:15,padding:"9px 15px"}}>
+            {icon}
+          </button>
+        ))}
+      </div>
+
+      <div style={{maxWidth:520,margin:"0 auto",padding:"0 14px 90px"}}>
+
+        {/* ════ HOME ════ */}
+        {view==="home"&&(()=>{
+          const now=new Date(), ms=sessions.filter(s=>{ const d=new Date(s.date); return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth(); });
+          const ts=ms.reduce((a,s)=>a+(s.timesHadSex||1),0);
+          const ho=ms.filter(s=>s.heOrgasm).reduce((a,s)=>a+(s.heOrgasmCount||1),0);
+          const so=ms.filter(s=>s.sheOrgasm).reduce((a,s)=>a+(s.sheOrgasmCount||1),0);
+          return<div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:14}}>
+              <div className="sc"><div style={{fontSize:22,marginBottom:2}}>🔥</div><div style={{fontFamily:"'Montserrat',sans-serif",fontSize:34,fontWeight:300,color:C.accent,lineHeight:1}}>{ts}</div><div style={{fontSize:9,color:C.textLow,letterSpacing:1,textTransform:"uppercase",marginTop:3}}>This Month</div></div>
+              <div className="sc"><div style={{fontSize:22,marginBottom:2}}>💙</div><div style={{fontFamily:"'Montserrat',sans-serif",fontSize:34,fontWeight:300,color:C.him,lineHeight:1}}>{ho}</div><div style={{fontSize:9,color:C.textLow,letterSpacing:1,textTransform:"uppercase",marginTop:3}}>{him}'s O's</div></div>
+              <div className="sc"><div style={{fontSize:22,marginBottom:2}}>🩷</div><div style={{fontFamily:"'Montserrat',sans-serif",fontSize:34,fontWeight:300,color:C.her,lineHeight:1}}>{so}</div><div style={{fontSize:9,color:C.textLow,letterSpacing:1,textTransform:"uppercase",marginTop:3}}>{her}'s O's</div></div>
+            </div>
+            <div className="card" style={{padding:"18px"}}>
+              <div className="sect">Recent Sessions</div>
+              {sessions.length===0
+                ?<p style={{fontSize:13,color:C.textLow,textAlign:"center",padding:"14px 0",margin:0}}>No sessions yet. Tap ➕ to log one.</p>
+                :[...sessions].reverse().slice(0,5).map(s=>(
+                  <div key={s.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 0",borderBottom:`1px solid ${C.borderLight}`}}>
+                    <div>
+                      <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:15,color:C.text}}>
+                        {new Date(s.date).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}
+                        <span style={{marginLeft:8,fontSize:13,color:C.accent}}>×{s.timesHadSex}</span>
+                      </div>
+                      <div style={{fontSize:11,color:C.textLow,marginTop:2,display:"flex",gap:5,flexWrap:"wrap"}}>
+                        {s.heOrgasm&&<span>💙×{s.heOrgasmCount}</span>}
+                        {s.sheOrgasm&&<span>🩷×{s.sheOrgasmCount}</span>}
+                        {s.sheOrgasmTypes?.squirting>0&&<span>💦×{s.sheOrgasmTypes.squirting}</span>}
+                        {(s.positions||[]).slice(0,2).map(p=><span key={p}>{pe(p,POS)}</span>)}
+                        {(s.extras||[]).slice(0,2).map(e=><span key={e}>{ae(e,POS,EXT)}</span>)}
+                      </div>
+                    </div>
+                    <div style={{display:"flex",gap:2,flexShrink:0}}>
+                      <button className="btn-icon" onClick={()=>startEdit(s)}>✏️</button>
+                      <button className="btn-del" onClick={()=>setSessions(ss=>ss.filter(x=>x.id!==s.id))}>✕</button>
+                    </div>
+                  </div>
+                ))
+              }
+            </div>
+            <div style={{textAlign:"center",marginTop:18}}>
+              <button className="btn-p" onClick={()=>navTo("log")}>+ Log New Session</button>
+            </div>
+          </div>;
+        })()}
+
+        {/* ════ LOG ════ */}
+        {view==="log"&&<div>
+          {editId&&<div style={{textAlign:"center",fontSize:11,color:C.accent,letterSpacing:1,marginBottom:10,textTransform:"uppercase"}}>✏️ Editing — {new Date(form.date).toLocaleDateString("en-US",{month:"long",day:"numeric"})}</div>}
+          {/* Progress bar */}
+          <div style={{display:"flex",justifyContent:"center",gap:5,marginBottom:20}}>
+            {Array.from({length:needsDist?6:5},(_,i)=>i+1).map(n=>(
+              <div key={n} className="prog" style={{width:n===step?22:7,background:n<=step?"linear-gradient(135deg,#c77dff,#e040fb)":"rgba(255,255,255,0.12)"}}/>
+            ))}
+          </div>
+
+          <div className="card" style={{padding:"24px"}}>
+
+            {step===1&&<div>
+              <div className="sect">When & How Many</div>
+              <div className="lbl" style={{marginTop:8}}>Date</div>
+              <input type="date" value={form.date} onChange={e=>setForm(f=>({...f,date:e.target.value}))} style={{marginBottom:16}}/>
+              <div className="lbl">Times you had sex</div>
+              <div className="ctr" style={{marginBottom:20}}>
+                <button className="btn-s" style={{padding:"7px 16px",fontSize:18}} onClick={()=>setForm(f=>({...f,timesHadSex:Math.max(1,f.timesHadSex-1)}))}>−</button>
+                <span className="ctr-n" style={{color:C.accent,fontSize:46}}>{form.timesHadSex}</span>
+                <button className="btn-s" style={{padding:"7px 16px",fontSize:18}} onClick={()=>setForm(f=>({...f,timesHadSex:f.timesHadSex+1}))}>+</button>
+              </div>
+              <div style={{display:"flex",justifyContent:"space-between"}}>
+                {editId?<button className="btn-s" onClick={()=>{setEditId(null);setForm(defaultForm());setView("home")}}>Cancel</button>:<div/>}
+                <button className="btn-p" onClick={()=>setStep(2)}>Next →</button>
+              </div>
+            </div>}
+
+            {step===2&&<div>
+              <div className="sect">Orgasms</div>
+              {[{k:"he",label:`💙 ${him}'s orgasm`,ok:"heOrgasm",ck:"heOrgasmCount",col:C.him,bg:"rgba(144,202,249,0.07)"},
+                {k:"she",label:`🩷 ${her}'s orgasm`,ok:"sheOrgasm",ck:"sheOrgasmCount",col:C.her,bg:"rgba(244,143,177,0.07)"}
+              ].map(({k,label,ok,ck,col,bg})=>(
+                <div key={k} style={{background:bg,borderRadius:13,padding:"14px",marginBottom:11}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:form[ok]?12:0}}>
+                    <span style={{fontFamily:"'Montserrat',sans-serif",fontSize:16,color:col}}>{label}</span>
+                    <label className="tog"><input type="checkbox" checked={form[ok]} onChange={e=>setForm(f=>({...f,[ok]:e.target.checked}))}/><span className="sli"/></label>
+                  </div>
+                  {form[ok]&&<>
+                    <div className="ctr" style={{marginBottom:k==="she"?12:0}}>
+                      <span style={{fontSize:12,color:C.textLow}}>How many?</span>
+                      <button className="btn-s" style={{padding:"5px 12px"}} onClick={()=>setForm(f=>({...f,[ck]:Math.max(1,f[ck]-1)}))}>−</button>
+                      <span className="ctr-n" style={{color:col,fontSize:28}}>{form[ck]}</span>
+                      <button className="btn-s" style={{padding:"5px 12px"}} onClick={()=>setForm(f=>({...f,[ck]:f[ck]+1}))}>+</button>
+                    </div>
+                    {k==="she"&&<div style={{borderTop:`1px solid rgba(244,143,177,0.15)`,paddingTop:12}}>
+                      <div style={{fontSize:10,letterSpacing:2,textTransform:"uppercase",color:C.her,marginBottom:10}}>
+                        Type breakdown <span style={{color:C.textLow,fontWeight:300}}>(optional · {sheTypesTotal}/{form.sheOrgasmCount})</span>
+                      </div>
+                      {SHE_ORGASM_TYPES.map(t=>(
+                        <div key={t.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:9}}>
+                          <span style={{fontSize:13,color:C.text}}>{t.emoji} {t.label}</span>
+                          <div className="ctr" style={{gap:7}}>
+                            <button className="btn-s" style={{padding:"3px 11px",fontSize:15}} onClick={()=>setForm(f=>({...f,sheOrgasmTypes:{...f.sheOrgasmTypes,[t.id]:Math.max(0,(f.sheOrgasmTypes[t.id]||0)-1)}}))}>−</button>
+                            <span style={{fontFamily:"'Montserrat',sans-serif",fontSize:22,color:C.her,minWidth:22,textAlign:"center"}}>{form.sheOrgasmTypes[t.id]||0}</span>
+                            <button className="btn-s" style={{padding:"3px 11px",fontSize:15}} disabled={sheTypesTotal>=form.sheOrgasmCount} onClick={()=>setForm(f=>({...f,sheOrgasmTypes:{...f.sheOrgasmTypes,[t.id]:(f.sheOrgasmTypes[t.id]||0)+1}}))}>+</button>
+                          </div>
+                        </div>
+                      ))}
+                      {sheTypesTotal>form.sheOrgasmCount&&<p style={{fontSize:11,color:"#ef5350",margin:"4px 0 0"}}>⚠ Types exceed total — please reduce.</p>}
+                    </div>}
+                  </>}
+                </div>
+              ))}
+              <div style={{display:"flex",justifyContent:"space-between"}}>
+                <button className="btn-s" onClick={()=>setStep(1)}>← Back</button>
+                <button className="btn-p" onClick={()=>setStep(3)} disabled={sheTypesTotal>form.sheOrgasmCount}>Next →</button>
+              </div>
+            </div>}
+
+            {step===3&&<div>
+              <div className="sect">Activities & Positions</div>
+              <p className="sub">Select everything — you can pick multiple</p>
+              <div className="lbl">🔥 Sex Positions</div>
+              <div style={{display:"flex",flexWrap:"wrap",gap:7,marginBottom:16}}>
+                {POS.map(p=><div key={p.id} className={`chip ${form.positions.includes(p.id)?"on":""}`} onClick={()=>togglePos(p.id)}>{p.emoji} {p.label}{form.positions.includes(p.id)&&<span style={{color:C.accent,marginLeft:2,fontSize:11}}>✓</span>}</div>)}
+              </div>
+              <div className="lbl">💋 Other Activities</div>
+              <div style={{display:"flex",flexWrap:"wrap",gap:7,marginBottom:16}}>
+                {EXT.map(e=><div key={e.id} className={`chip ${form.extras.includes(e.id)?"on":""}`} onClick={()=>toggleExt(e.id)}>{e.emoji} {e.label}{form.extras.includes(e.id)&&<span style={{color:C.accent,marginLeft:2,fontSize:11}}>✓</span>}</div>)}
+              </div>
+              <div style={{display:"flex",justifyContent:"space-between"}}>
+                <button className="btn-s" onClick={()=>setStep(2)}>← Back</button>
+                <button className="btn-p" onClick={()=>setStep(4)} disabled={form.positions.length===0&&form.extras.length===0}>Next →</button>
+              </div>
+            </div>}
+
+            {step===4&&<div>
+              <div className="sect">Orgasm Moments</div>
+              <p className="sub">During which activity? Select all that apply.</p>
+              {!form.heOrgasm&&!form.sheOrgasm&&<p style={{fontSize:13,color:C.textLow,fontStyle:"italic",marginBottom:16}}>No orgasms logged — tap Next to skip.</p>}
+              {[{k:"he",ok:"heOrgasm",ck:"heOrgasmCount",pk:"heOrgasmPositions",col:C.him,label:`💙 ${him}`},
+                {k:"she",ok:"sheOrgasm",ck:"sheOrgasmCount",pk:"sheOrgasmPositions",col:C.her,label:`🩷 ${her}`}
+              ].map(({k,ok,ck,pk,col,label})=>form[ok]&&<div key={k} style={{marginBottom:16}}>
+                <div style={{fontSize:10,letterSpacing:2,textTransform:"uppercase",color:col,marginBottom:8}}>
+                  {label}{form[ck]>1?` (×${form[ck]})`:""}  — during what?
+                </div>
+                <div style={{display:"flex",flexWrap:"wrap",gap:7}}>
+                  {acts.map(a=><div key={a.id} className={`chip ${form[pk].includes(a.id)?"on":""}`} onClick={()=>toggleOrgPos(k,a.id)}>{a.emoji} {a.label}{form[pk].includes(a.id)&&<span style={{color:col,marginLeft:2,fontSize:11}}>✓</span>}</div>)}
+                </div>
+              </div>)}
+              <div style={{display:"flex",justifyContent:"space-between"}}>
+                <button className="btn-s" onClick={()=>setStep(3)}>← Back</button>
+                <button className="btn-p" onClick={goNext}>Next →</button>
+              </div>
+            </div>}
+
+            {step===5&&needsDist&&<div>
+              <div className="sect">How Many Per Activity?</div>
+              <p className="sub">Multiple orgasms across multiple activities — split them up.</p>
+              {[{k:"he",ok:"heOrgasm",pk:"heOrgasmPositions",dk:"heOrgasmDist",ck:"heOrgasmCount",col:C.him,label:`💙 ${him}`},
+                {k:"she",ok:"sheOrgasm",pk:"sheOrgasmPositions",dk:"sheOrgasmDist",ck:"sheOrgasmCount",col:C.her,label:`🩷 ${her}`}
+              ].map(({k,ok,pk,dk,ck,col,label})=>form[ok]&&form[pk].length>1&&form[ck]>1&&<div key={k} style={{marginBottom:16}}>
+                <div style={{fontSize:10,letterSpacing:2,textTransform:"uppercase",color:col,marginBottom:10}}>{label} — {form[ck]} orgasm{form[ck]>1?"s":""}</div>
+                {form[pk].map(id=>{
+                  const used=Object.values(form[dk]).reduce((a,b)=>a+b,0);
+                  return<div key={id} className="dist-row">
+                    <span style={{fontSize:13,color:C.text}}>{ae(id,POS,EXT)} {al(id,POS,EXT)}</span>
+                    <div className="ctr" style={{gap:7}}>
+                      <button className="btn-s" style={{padding:"3px 10px"}} onClick={()=>setDist(k,id,-1)}>−</button>
+                      <span style={{fontFamily:"'Montserrat',sans-serif",fontSize:22,color:col,minWidth:22,textAlign:"center"}}>{form[dk][id]||0}</span>
+                      <button className="btn-s" style={{padding:"3px 10px"}} disabled={used>=form[ck]} onClick={()=>setDist(k,id,1)}>+</button>
+                    </div>
+                  </div>;
+                })}
+                {(()=>{ const u=Object.values(form[dk]).reduce((a,b)=>a+b,0); return<p style={{fontSize:11,color:u===form[ck]?col:"#ef5350",margin:"4px 0 0"}}>{u}/{form[ck]} assigned</p>; })()}
+              </div>)}
+              <div style={{display:"flex",justifyContent:"space-between"}}>
+                <button className="btn-s" onClick={()=>setStep(4)}>← Back</button>
+                <button className="btn-p" onClick={()=>setStep(6)}>Next →</button>
+              </div>
+            </div>}
+
+            {(step===6||(step===5&&!needsDist))&&<div>
+              <div className="sect">{editId?"Save Changes 💾":"Almost Done 🌹"}</div>
+              <div style={{display:"flex",flexWrap:"wrap",gap:5,marginBottom:16,padding:"11px 13px",background:C.inputBg,borderRadius:12,border:`1px solid ${C.inputBorder}`}}>
+                <span className="pill" style={{background:C.accentTint,color:C.accent}}>🔥 ×{form.timesHadSex}</span>
+                {form.heOrgasm&&<span className="pill" style={{background:C.himTint,color:C.him}}>💙 ×{form.heOrgasmCount}</span>}
+                {form.sheOrgasm&&<span className="pill" style={{background:C.herTint,color:C.her}}>🩷 ×{form.sheOrgasmCount}</span>}
+                {form.sheOrgasmTypes.squirting>0&&<span className="pill" style={{background:C.squirtTint,color:"#90caf9"}}>💦 ×{form.sheOrgasmTypes.squirting}</span>}
+                {form.positions.map(p=><span key={p} className="pill" style={{background:C.accentTint,color:C.textMid}}>{pe(p,POS)} {pl(p,POS)}</span>)}
+                {form.extras.map(e=><span key={e} className="pill" style={{background:C.herTint,color:C.textMid}}>{ae(e,POS,EXT)} {al(e,POS,EXT)}</span>)}
+              </div>
+              <div className="lbl">Note (optional)</div>
+              <textarea rows={3} value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))} placeholder="Add a note…" style={{marginBottom:18}}/>
+              <div style={{display:"flex",justifyContent:"space-between"}}>
+                <button className="btn-s" onClick={()=>setStep(needsDist?5:4)}>← Back</button>
+                <button className="btn-p" onClick={handleSave}>{editId?"Save Changes 💾":"Save & Celebrate 🌹"}</button>
+              </div>
+            </div>}
+          </div>
+        </div>}
+
+        {/* ════ REVIEW ════ */}
+        {view==="review"&&<div>
+          {/* Day detail panel */}
+          <div className={`dov ${selectedDay?"open":""}`} onClick={()=>setSelectedDay(null)}/>
+          <div className={`dpanel ${selectedDay?"open":""}`}>
+            <div className="dhandle"/>
+            {selectedDay&&(()=>{
+              const dl=new Date(selectedDay.date+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+              const fd=getFunDay(selectedDay.date);
+              return<div>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:8}}>
+                  <div>
+                    <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:18,color:C.her}}>{dl}</div>
+                    {fd&&<div style={{fontSize:10,color:C.accent,letterSpacing:1,marginTop:2}}>📅 {fd}</div>}
+                  </div>
+                  <button className="btn-del" style={{fontSize:18}} onClick={()=>setSelectedDay(null)}>✕</button>
+                </div>
+                {selectedDay.sessions.map((s,si)=>(
+                  <div key={s.id} style={{marginTop:12,padding:"13px",background:C.inputBg,borderRadius:13,border:`1px solid ${C.border}`}}>
+                    {selectedDay.sessions.length>1&&<div style={{fontSize:9,letterSpacing:2,textTransform:"uppercase",color:C.textLow,marginBottom:8}}>Session {si+1}</div>}
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:9}}>
+                      <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
+                        <span className="pill" style={{background:C.accentTint,color:C.accent}}>🔥 ×{s.timesHadSex}</span>
+                        {s.heOrgasm&&<span className="pill" style={{background:C.himTint,color:C.him}}>💙 ×{s.heOrgasmCount}</span>}
+                        {s.sheOrgasm&&<span className="pill" style={{background:C.herTint,color:C.her}}>🩷 ×{s.sheOrgasmCount}</span>}
+                        {s.sheOrgasmTypes?.squirting>0&&<span className="pill" style={{background:C.squirtTint,color:"#90caf9"}}>💦 ×{s.sheOrgasmTypes.squirting}</span>}
+                        {s.sheOrgasmTypes?.vaginal>0&&<span className="pill" style={{background:C.herTint,color:C.her}}>🌸 ×{s.sheOrgasmTypes.vaginal}</span>}
+                        {s.sheOrgasmTypes?.clitoral>0&&<span className="pill" style={{background:C.herTint,color:C.her}}>⚡ ×{s.sheOrgasmTypes.clitoral}</span>}
+                      </div>
+                      <div style={{display:"flex",gap:3,flexShrink:0}}>
+                        <button className="btn-icon" onClick={()=>{startEdit(s);setSelectedDay(null);}}>✏️</button>
+                        <button className="btn-del" onClick={()=>{setSessions(ss=>ss.filter(x=>x.id!==s.id));setSelectedDay(null);}}>✕</button>
+                      </div>
+                    </div>
+                    {(s.positions||[]).length>0&&<div style={{marginBottom:8}}>
+                      <div style={{fontSize:9,letterSpacing:1,textTransform:"uppercase",color:C.textLow,marginBottom:5}}>Positions</div>
+                      <div style={{display:"flex",flexWrap:"wrap",gap:4}}>{(s.positions||[]).map(p=><span key={p} className="pill" style={{background:C.accentTint,color:C.textMid}}>{pe(p,POS)} {pl(p,POS)}</span>)}</div>
+                    </div>}
+                    {(s.extras||[]).length>0&&<div style={{marginBottom:8}}>
+                      <div style={{fontSize:9,letterSpacing:1,textTransform:"uppercase",color:C.textLow,marginBottom:5}}>Activities</div>
+                      <div style={{display:"flex",flexWrap:"wrap",gap:4}}>{(s.extras||[]).map(e=><span key={e} className="pill" style={{background:C.herTint,color:C.textMid}}>{ae(e,POS,EXT)} {al(e,POS,EXT)}</span>)}</div>
+                    </div>}
+                    {s.note&&<div style={{fontSize:12,color:C.textMid,fontStyle:"italic",paddingTop:8,borderTop:`1px solid ${C.borderLight}`}}>"{s.note}"</div>}
+                  </div>
+                ))}
+              </div>;
+            })()}
+          </div>
+
+          {/* Month navigator */}
+          <div className="card" style={{padding:"13px 18px",marginBottom:12,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <button className="btn-s" style={{padding:"6px 14px"}} onClick={()=>{setReviewMonth(m=>{const d=new Date(m.year,m.month-1);return{year:d.getFullYear(),month:d.getMonth()}});setSelectedDay(null);}}>‹</button>
+            <span style={{fontFamily:"'Montserrat',sans-serif",fontSize:20,color:C.her}}>{MONTHS[reviewMonth.month]} {reviewMonth.year}</span>
+            <button className="btn-s" style={{padding:"6px 14px"}} onClick={()=>{setReviewMonth(m=>{const d=new Date(m.year,m.month+1);return{year:d.getFullYear(),month:d.getMonth()}});setSelectedDay(null);}}>›</button>
+          </div>
+
+          {/* Calendar */}
+          {(()=>{
+            const {year,month}=reviewMonth;
+            const firstDay=new Date(year,month,1).getDay();
+            const daysInMonth=new Date(year,month+1,0).getDate();
+            const todayStr=new Date().toISOString().slice(0,10);
+            const byDay={};
+            sessions.forEach(s=>{ const ds=(s.date||"").slice(0,10); if(!byDay[ds]) byDay[ds]=[]; byDay[ds].push(s); });
+            const cells=[];
+            for(let i=0;i<firstDay;i++) cells.push(null);
+            for(let d=1;d<=daysInMonth;d++) cells.push(d);
+            while(cells.length%7!==0) cells.push(null);
+            let maxSex=1;
+            for(let d=1;d<=daysInMonth;d++){ const ds=`${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`; const t=(byDay[ds]||[]).reduce((a,s)=>a+(s.timesHadSex||1),0); if(t>maxSex) maxSex=t; }
+            return<div className="card" style={{padding:"15px 12px",marginBottom:12}}>
+              <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:16,color:C.her,marginBottom:12}}>📅 Calendar</div>
+              <div className="cal-grid" style={{marginBottom:4}}>
+                {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d=><div key={d} className="cal-dn">{d}</div>)}
+              </div>
+              <div className="cal-grid">
+                {cells.map((day,idx)=>{
+                  if(!day) return<div key={`e${idx}`} style={{aspectRatio:1}}/>;
+                  const ds=`${year}-${String(month+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+                  const ds2=byDay[ds]||[];
+                  const has=ds2.length>0;
+                  const tot=ds2.reduce((a,s)=>a+(s.timesHadSex||1),0);
+                  const heO=ds2.filter(s=>s.heOrgasm).reduce((a,s)=>a+(s.heOrgasmCount||1),0);
+                  const sheO=ds2.filter(s=>s.sheOrgasm).reduce((a,s)=>a+(s.sheOrgasmCount||1),0);
+                  const squirt=ds2.some(s=>(s.sheOrgasmTypes?.squirting||0)>0);
+                  const inten=has?Math.min(1,0.18+(tot/maxSex)*0.44):0;
+                  return<div key={ds}
+                    className={`cal-cell ${has?"has":""} ${ds===todayStr?"today":""} ${selectedDay?.date===ds?"sel":""}`}
+                    style={has?{background:`rgba(199,125,255,${inten})`}:{}}
+                    onClick={()=>has&&setSelectedDay({date:ds,sessions:ds2})}>
+                    <span className="cal-num">{day}</span>
+                    {has&&<><div className="cal-dots">
+                      {heO>0&&<div className="cal-dot" style={{background:C.him}}/>}
+                      {sheO>0&&<div className="cal-dot" style={{background:C.her}}/>}
+                      {squirt&&<div className="cal-dot" style={{background:"#60b4ff"}}/>}
+                    </div>{tot>1&&<div className="cal-x">×{tot}</div>}</>}
+                  </div>;
+                })}
+              </div>
+              <div style={{display:"flex",gap:12,marginTop:10,flexWrap:"wrap",alignItems:"center"}}>
+                {[[C.accent,"Session"],[C.him,`${him}'s O`],[C.her,`${her}'s O`],["#60b4ff","💦"]].map(([c,l])=>(
+                  <div key={l} style={{display:"flex",alignItems:"center",gap:4}}>
+                    <div style={{width:7,height:7,borderRadius:"50%",background:c,flexShrink:0}}/>
+                    <span style={{fontSize:10,color:C.textLow}}>{l}</span>
+                  </div>
+                ))}
+                <span style={{fontSize:10,color:C.textLow}}>· tap day for details</span>
+              </div>
+            </div>;
+          })()}
+
+          {/* Monthly stats */}
+          {(()=>{
+            const ms=sessions.filter(s=>{ const d=new Date(s.date); return d.getFullYear()===reviewMonth.year&&d.getMonth()===reviewMonth.month; });
+            if(!ms.length) return<p style={{fontSize:13,color:C.textLow,textAlign:"center",padding:"6px 0",fontStyle:"italic"}}>No sessions this month yet.</p>;
+            const ts=ms.reduce((a,s)=>a+(s.timesHadSex||1),0);
+            const ho=ms.filter(s=>s.heOrgasm).reduce((a,s)=>a+(s.heOrgasmCount||1),0);
+            const so=ms.filter(s=>s.sheOrgasm).reduce((a,s)=>a+(s.sheOrgasmCount||1),0);
+            const squirt=ms.reduce((a,s)=>a+(s.sheOrgasmTypes?.squirting||0),0);
+            const vaginal=ms.reduce((a,s)=>a+(s.sheOrgasmTypes?.vaginal||0),0);
+            const clitoral=ms.reduce((a,s)=>a+(s.sheOrgasmTypes?.clitoral||0),0);
+            const pc={};ms.forEach(s=>(s.positions||[]).forEach(p=>{pc[p]=(pc[p]||0)+1;}));
+            const sp=Object.entries(pc).sort((a,b)=>b[1]-a[1]);
+            const ec={};ms.forEach(s=>(s.extras||[]).forEach(e=>{ec[e]=(ec[e]||0)+1;}));
+            const se=Object.entries(ec).sort((a,b)=>b[1]-a[1]);
+            const hDC={},sDC={};
+            ms.forEach(s=>{
+              if(s.heOrgasm){ Object.entries(s.heOrgasmDist||{}).forEach(([id,cnt])=>{hDC[id]=(hDC[id]||0)+cnt;}); if(!Object.keys(s.heOrgasmDist||{}).length&&s.heOrgasmPositions?.length===1) hDC[s.heOrgasmPositions[0]]=(hDC[s.heOrgasmPositions[0]]||0)+(s.heOrgasmCount||1); }
+              if(s.sheOrgasm){ Object.entries(s.sheOrgasmDist||{}).forEach(([id,cnt])=>{sDC[id]=(sDC[id]||0)+cnt;}); if(!Object.keys(s.sheOrgasmDist||{}).length&&s.sheOrgasmPositions?.length===1) sDC[s.sheOrgasmPositions[0]]=(sDC[s.sheOrgasmPositions[0]]||0)+(s.sheOrgasmCount||1); }
+            });
+            const topHe=Object.entries(hDC).sort((a,b)=>b[1]-a[1])[0];
+            const topShe=Object.entries(sDC).sort((a,b)=>b[1]-a[1])[0];
+            return<div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:12}}>
+                <div className="sc"><div style={{fontSize:20}}>🔥</div><div style={{fontFamily:"'Montserrat',sans-serif",fontSize:36,fontWeight:300,color:C.accent,lineHeight:1}}>{ts}</div><div style={{fontSize:9,color:C.textLow,letterSpacing:1,textTransform:"uppercase",marginTop:3}}>Total</div></div>
+                <div className="sc"><div style={{fontSize:20}}>💙</div><div style={{fontFamily:"'Montserrat',sans-serif",fontSize:36,fontWeight:300,color:C.him,lineHeight:1}}>{ho}</div><div style={{fontSize:9,color:C.textLow,letterSpacing:1,textTransform:"uppercase",marginTop:3}}>{him}'s O's</div></div>
+                <div className="sc"><div style={{fontSize:20}}>🩷</div><div style={{fontFamily:"'Montserrat',sans-serif",fontSize:36,fontWeight:300,color:C.her,lineHeight:1}}>{so}</div><div style={{fontSize:9,color:C.textLow,letterSpacing:1,textTransform:"uppercase",marginTop:3}}>{her}'s O's</div></div>
+              </div>
+              {so>0&&(vaginal+clitoral+squirt)>0&&<div className="card" style={{padding:"16px",marginBottom:12}}>
+                <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:16,color:C.her,marginBottom:10}}>🩷 {her}'s Orgasm Types</div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
+                  {[["vaginal","🌸","Vaginal",vaginal],["clitoral","⚡","Clitoral",clitoral],["squirting","💦","Squirting",squirt]].map(([id,emoji,label,cnt])=>cnt>0&&(
+                    <div key={id} style={{textAlign:"center",padding:"10px 6px",background:C.inputBg,borderRadius:11,border:`1px solid ${C.inputBorder}`}}>
+                      <div style={{fontSize:20}}>{emoji}</div>
+                      <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:28,fontWeight:300,color:C.her}}>{cnt}</div>
+                      <div style={{fontSize:9,color:C.textLow,letterSpacing:1,textTransform:"uppercase"}}>{label}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>}
+              <div className="card" style={{padding:"12px 16px",marginBottom:12,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                <span style={{fontSize:13,color:C.textMid}}>Sessions logged</span>
+                <span style={{fontFamily:"'Montserrat',sans-serif",fontSize:22,color:C.accent}}>{ms.length}</span>
+              </div>
+              {sp.length>0&&<div className="card" style={{padding:"16px",marginBottom:12}}>
+                <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:16,color:C.her,marginBottom:13}}>🔥 Sex Positions</div>
+                {sp.map(([id,cnt])=><div key={id} style={{marginBottom:9}}>
+                  <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
+                    <span style={{fontSize:13,color:C.text}}>{pe(id,POS)} {pl(id,POS)}</span>
+                    <span style={{fontFamily:"'Montserrat',sans-serif",fontSize:15,color:C.accent}}>×{cnt}</span>
+                  </div>
+                  <div className="bar-track"><div className="bar-fill" style={{width:`${(cnt/(sp[0]?.[1]||1))*100}%`,background:`linear-gradient(90deg,${C.accent},${C.accentAlt})`}}/></div>
+                </div>)}
+              </div>}
+              {se.length>0&&<div className="card" style={{padding:"16px",marginBottom:12}}>
+                <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:16,color:C.her,marginBottom:13}}>💋 Other Activities</div>
+                {se.map(([id,cnt])=><div key={id} style={{marginBottom:9}}>
+                  <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
+                    <span style={{fontSize:13,color:C.text}}>{ae(id,POS,EXT)} {al(id,POS,EXT)}</span>
+                    <span style={{fontFamily:"'Montserrat',sans-serif",fontSize:15,color:C.accent}}>×{cnt}</span>
+                  </div>
+                  <div className="bar-track"><div className="bar-fill" style={{width:`${(cnt/(se[0]?.[1]||1))*100}%`,background:`linear-gradient(90deg,${C.her},${C.accentAlt})`}}/></div>
+                </div>)}
+              </div>}
+              {(topHe||topShe)&&<div className="card" style={{padding:"16px",marginBottom:12}}>
+                <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:16,color:C.her,marginBottom:12}}>Best Orgasm Activity</div>
+                {topHe&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 13px",background:"rgba(144,202,249,0.08)",borderRadius:11,marginBottom:8,border:"1px solid rgba(144,202,249,0.16)"}}>
+                  <div><div style={{fontSize:9,color:C.him,textTransform:"uppercase",letterSpacing:1,marginBottom:3}}>💙 {him}'s best</div><div style={{fontFamily:"'Montserrat',sans-serif",fontSize:17,color:C.text}}>{ae(topHe[0],POS,EXT)} {al(topHe[0],POS,EXT)}</div></div>
+                  <span style={{fontFamily:"'Montserrat',sans-serif",fontSize:24,color:C.him}}>×{topHe[1]}</span>
+                </div>}
+                {topShe&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 13px",background:"rgba(244,143,177,0.08)",borderRadius:11,border:"1px solid rgba(244,143,177,0.16)"}}>
+                  <div><div style={{fontSize:9,color:C.her,textTransform:"uppercase",letterSpacing:1,marginBottom:3}}>🩷 {her}'s best</div><div style={{fontFamily:"'Montserrat',sans-serif",fontSize:17,color:C.text}}>{ae(topShe[0],POS,EXT)} {al(topShe[0],POS,EXT)}</div></div>
+                  <span style={{fontFamily:"'Montserrat',sans-serif",fontSize:24,color:C.her}}>×{topShe[1]}</span>
+                </div>}
+              </div>}
+            </div>;
+          })()}
+        </div>}
+
+        {/* ════ SCOREBOARD ════ */}
+        {view==="score"&&<div>
+          <div className="card" style={{padding:"22px 18px",marginBottom:12,textAlign:"center"}}>
+            <div style={{fontSize:44,marginBottom:6}}>🏆</div>
+            <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:26,fontWeight:400,color:C.her}}>Hall of Fame</div>
+            <div style={{fontSize:9,color:C.textLow,marginTop:4,letterSpacing:1,textTransform:"uppercase"}}>Top 10 Legendary Sessions</div>
+          </div>
+          <div className="card" style={{padding:"10px 15px",marginBottom:12}}>
+            <p style={{fontSize:11,color:C.textMid,margin:0,lineHeight:1.9}}>
+              <span style={{color:C.accent}}>Score =</span> rounds ×10 · {him}'s O's ×8 · <span style={{color:C.her}}>{her}'s O's ×12</span> · squirt ×6 · positions ×3 · extras ×4
+            </p>
+          </div>
+          {scoreboard.length===0
+            ?<div className="card" style={{padding:"36px",textAlign:"center"}}><p style={{fontFamily:"'Montserrat',sans-serif",fontSize:18,color:C.textLow,margin:0}}>No sessions yet.</p></div>
+            :scoreboard.map((s,i)=>{
+              const sl=scoreLabel(s.score);
+              const medal=i===0?"🥇":i===1?"🥈":i===2?"🥉":`${i+1}.`;
+              const fd=getFunDay(s.date);
+              return<div key={s.id} className="card" style={{padding:"15px 16px",marginBottom:9,borderColor:i===0?"rgba(255,215,0,0.35)":i===1?"rgba(192,192,192,0.22)":i===2?"rgba(205,127,50,0.22)":C.border}}>
+                <div style={{display:"flex",alignItems:"center",gap:12}}>
+                  <div style={{fontSize:i<3?28:14,minWidth:34,textAlign:"center",color:i===0?"#ffd700":i===1?"#c0c0c0":i===2?"#cd7f32":C.textLow,fontFamily:"'Montserrat',sans-serif"}}>{medal}</div>
+                  <div style={{flex:1}}>
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+                      <div>
+                        <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:15,color:C.text}}>{new Date(s.date).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",year:"numeric"})}</div>
+                        {fd&&<div style={{fontSize:10,color:C.accent,letterSpacing:1,marginTop:1}}>📅 {fd}</div>}
+                      </div>
+                      <div style={{textAlign:"right"}}>
+                        <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:26,fontWeight:600,color:sl.c,lineHeight:1}}>{s.score}</div>
+                        <div style={{fontSize:9,color:sl.c,letterSpacing:1}}>{sl.t}</div>
+                      </div>
+                    </div>
+                    <div style={{display:"flex",flexWrap:"wrap",gap:4,marginTop:7}}>
+                      <span className="pill" style={{background:C.accentTint,color:C.accent}}>🔥×{s.timesHadSex}</span>
+                      {s.heOrgasm&&<span className="pill" style={{background:C.himTint,color:C.him}}>💙×{s.heOrgasmCount}</span>}
+                      {s.sheOrgasm&&<span className="pill" style={{background:C.herTint,color:C.her}}>🩷×{s.sheOrgasmCount}</span>}
+                      {s.sheOrgasmTypes?.squirting>0&&<span className="pill" style={{background:C.squirtTint,color:"#90caf9"}}>💦×{s.sheOrgasmTypes.squirting}</span>}
+                      {(s.positions||[]).map(p=><span key={p} className="pill" style={{background:"rgba(255,255,255,0.06)",color:C.textMid}}>{pe(p,POS)}</span>)}
+                      {(s.extras||[]).map(e=><span key={e} className="pill" style={{background:"rgba(255,255,255,0.06)",color:C.textMid}}>{ae(e,POS,EXT)}</span>)}
+                    </div>
+                  </div>
+                </div>
+              </div>;
+            })
+          }
+        </div>}
+
+        {/* ════ SETTINGS ════ */}
+        {view==="settings"&&<div>
+          <div className="card" style={{padding:"20px",marginBottom:12}}>
+            <div className="sect">👤 Names</div>
+            <div className="lbl">His name</div>
+            <input type="text" value={settings.himName} onChange={e=>setSettings(s=>({...s,himName:e.target.value||"Him"}))} placeholder="Him" style={{marginBottom:11}}/>
+            <div className="lbl">Her name</div>
+            <input type="text" value={settings.herName} onChange={e=>setSettings(s=>({...s,herName:e.target.value||"Her"}))} placeholder="Her"/>
+          </div>
+
+          <div className="card" style={{padding:"20px",marginBottom:12}}>
+            <div className="sect">🔄 Sync with Partner</div>
+            <p className="sub">Generate a sync code and send it to your partner via WhatsApp. They paste it in and your data merges instantly. No servers, no errors — always works.</p>
+
+            <div style={{background:C.inputBg,borderRadius:12,padding:"14px",marginBottom:12,border:`1px solid ${C.inputBorder}`}}>
+              <div className="lbl" style={{marginBottom:8}}>Step 1 — You generate a code</div>
+              <button className="btn-p" style={{width:"100%",marginBottom:8}} onClick={handleExport}>
+                📤 Generate My Sync Code
+              </button>
+              {syncCode&&<>
+                <textarea
+                  readOnly
+                  value={syncCode}
+                  rows={3}
+                  style={{fontSize:11,letterSpacing:0.3,marginBottom:6,background:"rgba(199,125,255,0.08)",cursor:"pointer"}}
+                  onClick={e=>{e.target.select();document.execCommand("copy");setSyncMsg("✓ Copied to clipboard!");setTimeout(()=>setSyncMsg(""),2000);}}
+                />
+                <p style={{fontSize:11,color:C.accent,margin:0}}>👆 Tap the box to copy — then send to your partner via WhatsApp</p>
+              </>}
+            </div>
+
+            <div style={{background:C.inputBg,borderRadius:12,padding:"14px",border:`1px solid ${C.inputBorder}`}}>
+              <div className="lbl" style={{marginBottom:8}}>Step 2 — Partner pastes their code here</div>
+              <textarea
+                value={syncImport}
+                onChange={e=>setSyncImport(e.target.value)}
+                placeholder="Paste your partner's sync code here…"
+                rows={3}
+                style={{fontSize:11,marginBottom:8}}
+              />
+              <button className="btn-p" style={{width:"100%"}} onClick={handleImport}>
+                📥 Import Partner's Data
+              </button>
+            </div>
+
+            {syncMsg&&<div style={{marginTop:10,fontSize:12,color:syncMsg.startsWith("❌")?C.her:C.accent,textAlign:"center",fontWeight:500}}>{syncMsg}</div>}
+
+            <p style={{fontSize:10,color:C.textLow,margin:"12px 0 0",lineHeight:1.6}}>
+              💡 Do this both ways — you send yours to her, she sends hers to you — so both phones have all the data.
+            </p>
+          </div>
+
+          <div className="card" style={{padding:"20px",marginBottom:12}}>
+            <div className="sect">🔥 Custom Positions</div>
+            <p className="sub">Add your own positions</p>
+            {settings.positions.map((p,i)=><div key={p.id} className="act-item">
+              <span style={{fontSize:18,minWidth:24}}>{p.emoji}</span>
+              <span style={{fontSize:13,color:C.text,flex:1}}>{p.label}</span>
+              {!DEFAULT_POSITIONS.find(dp=>dp.id===p.id)&&<button className="btn-del" onClick={()=>setSettings(s=>({...s,positions:s.positions.filter((_,j)=>j!==i)}))}>✕</button>}
+            </div>)}
+            <AddItemForm onAdd={({label,emoji})=>setSettings(s=>({...s,positions:[...s.positions,{id:`cp_${Date.now()}`,label,emoji}]}))} placeholder="Position name"/>
+          </div>
+
+          <div className="card" style={{padding:"20px",marginBottom:12}}>
+            <div className="sect">💋 Custom Activities</div>
+            <p className="sub">Add your own activities</p>
+            {settings.extras.map((e,i)=><div key={e.id} className="act-item">
+              <span style={{fontSize:18,minWidth:24}}>{e.emoji}</span>
+              <span style={{fontSize:13,color:C.text,flex:1}}>{e.label}</span>
+              {!DEFAULT_EXTRAS.find(de=>de.id===e.id)&&<button className="btn-del" onClick={()=>setSettings(s=>({...s,extras:s.extras.filter((_,j)=>j!==i)}))}>✕</button>}
+            </div>)}
+            <AddItemForm onAdd={({label,emoji})=>setSettings(s=>({...s,extras:[...s.extras,{id:`ce_${Date.now()}`,label,emoji}]}))} placeholder="Activity name"/>
+          </div>
+
+          <div className="card" style={{padding:"18px",marginBottom:12,borderColor:"rgba(239,83,80,0.22)"}}>
+            <div style={{fontFamily:"'Montserrat',sans-serif",fontSize:17,color:"#ef5350",marginBottom:10}}>⚠️ Data</div>
+            <button className="btn-s" style={{width:"100%",color:"#ef5350",borderColor:"rgba(239,83,80,0.3)"}}
+              onClick={()=>{ if(window.confirm("Delete ALL sessions? This cannot be undone.")) setSessions([]); }}>
+              Delete all sessions
+            </button>
+          </div>
+        </div>}
+
+      </div>
+    </div>
+  );
+}
+
+function AddItemForm({onAdd, placeholder}){
+  const [label,setLabel]=useState("");
+  const [emoji,setEmoji]=useState("✨");
+  const submit=()=>{ if(!label.trim()) return; onAdd({label:label.trim(),emoji}); setLabel(""); setEmoji("✨"); };
+  return<div style={{display:"flex",gap:7,marginTop:9}}>
+    <input type="text" value={emoji} onChange={e=>setEmoji(e.target.value)} placeholder="😊" style={{width:48,textAlign:"center",fontSize:18,padding:"8px 4px"}} maxLength={2}/>
+    <input type="text" value={label} onChange={e=>setLabel(e.target.value)} placeholder={placeholder} onKeyDown={e=>e.key==="Enter"&&submit()}/>
+    <button onClick={submit} style={{background:"linear-gradient(135deg,#c77dff,#e040fb)",border:"none",color:"white",borderRadius:10,padding:"8px 14px",cursor:"pointer",fontSize:18,fontWeight:"bold",flexShrink:0}}>+</button>
+  </div>;
+}
+
+
+const domRoot = ReactDOM.createRoot(document.getElementById('root'));
+domRoot.render(React.createElement(App));
+  </script>
+</body>
+</html>
